@@ -9,12 +9,14 @@
 //   'pointer'      air cursor position: {x, y, pose, pinching} (0..1, user's view)
 //   'pinchstart' / 'pinchmove' / 'pinchend'   {x, y, ...}
 //   'holdprogress' {pose, progress} while a pose is being held still
+//   'zoomprogress' {direction, progress, hands} during a zoom movement (0..1, 0 = cancelled)
 //   'hand'         {present} when the hand appears / disappears
 //   'frame'        per-frame summary for debugging overlays
 
 import { analyzeHand, classifyFeatures, fusePose, pointDirection } from './classifier.js';
-import { clamp, dist2d, mean, toArray } from './geometry.js';
+import { clamp, dist2d, mean, ramp, toArray } from './geometry.js';
 import { PointFilter } from './filters.js';
+import { ZoomStroke } from './zoom.js';
 
 export const DEFAULT_OPTIONS = {
   mirror: true, // front camera: flip x so movements match the user's point of view
@@ -42,6 +44,23 @@ export const DEFAULT_OPTIONS = {
     repeatDelayMs: 1000, // keep pointing: it repeats after this delay...
     repeatMs: 500, // ... and then at this interval
     graceMs: 400, // a short drop-out (blur, a missed frame) doesn't fire again
+  },
+  zoom: {
+    enabled: false, // opt-in: with zoom on, a pinch from an open hand is a zoom out, not a click
+    // One hand: thumb-index distance / palm size. Closed = pinching (see pinch).
+    open: 0.6, // fingers apart
+    armOpenMs: 300, // fingers apart and still this long, then closed = zoom out
+    armClosedMs: 550, // fingers touching this long (longer than a click), then opened = zoom in
+    strokeMs: 900, // the closing / opening must take less than this
+    returnHoldMs: 1200, // going back right after a zoom doesn't zoom the other way
+    maxMove: 0.08, // the hand must stay roughly still (it's not a swipe or a drag)
+    // Two hands: gap between them / palm size.
+    joined: 0.6,
+    apart: 1.5,
+    twoArmMs: 200,
+    twoStrokeMs: 1500,
+    graceMs: 400, // a hand missing for a moment (hands touching) is not "gone"
+    holdQuietMs: 1500, // no "hold" right after a zoom (the hand stays still)
   },
   pinch: {
     start: 0.25, // thumb-index distance / palm size to start a pinch
@@ -74,12 +93,32 @@ export class GestureEngine extends EventTarget {
     super();
     this.options = mergeOptions(DEFAULT_OPTIONS, options);
     this.pointerFilter = new PointFilter(this.options.pointer);
+    this.createZoom();
     this.reset();
   }
 
   setOptions(options) {
     this.options = mergeOptions(this.options, options);
     this.pointerFilter = new PointFilter(this.options.pointer);
+    this.createZoom();
+  }
+
+  createZoom() {
+    const z = this.options.zoom;
+    this.zoomOne = new ZoomStroke({
+      armClosedMs: z.armClosedMs,
+      armOpenMs: z.armOpenMs,
+      strokeMs: z.strokeMs,
+      returnHoldMs: z.returnHoldMs,
+      maxMove: z.maxMove,
+    });
+    this.zoomTwo = new ZoomStroke({
+      armClosedMs: z.twoArmMs,
+      armOpenMs: z.twoArmMs,
+      strokeMs: z.twoStrokeMs,
+      returnHoldMs: z.returnHoldMs,
+    });
+    this.twoSeen = null;
   }
 
   reset() {
@@ -100,8 +139,10 @@ export class GestureEngine extends EventTarget {
     this.hold = null;
     this.holdDisarmed = false;
     this.pointState = null;
+    this.holdQuietUntil = 0;
     this.lastCenter = null;
     this.pointerFilter?.reset();
+    this.zoomOne?.reset();
   }
 
   emit(type, detail) {
@@ -117,14 +158,16 @@ export class GestureEngine extends EventTarget {
    */
   process(frame) {
     const t = frame.timestamp;
-    const hand = this.pickHand(frame.hands ?? []);
+    const hands = frame.hands ?? [];
+    const aspect = frame.width && frame.height ? frame.width / frame.height : 1;
+    const hand = this.pickHand(hands);
     if (!hand) {
+      this.detectTwoHandZoom(t, hands, aspect);
       if (this.present && t - this.lastSeen > this.options.lostMs) this.handLost(t);
       this.emit('frame', { timestamp: t, present: this.present, hand: null });
       return;
     }
 
-    const aspect = frame.width && frame.height ? frame.width / frame.height : 1;
     const img = hand.landmarks.map(toArray);
     if (!this.present) {
       this.present = true;
@@ -182,9 +225,15 @@ export class GestureEngine extends EventTarget {
     // --- pointer ---------------------------------------------------------
     this.updatePointer(t, indexTip, center, pinchChanged);
 
+    // --- zoom --------------------------------------------------------------
+    this.detectOneHandZoom(t, hands, features, center);
+    this.detectTwoHandZoom(t, hands, aspect);
+
     // --- swipes ----------------------------------------------------------
     this.palmHistory.push({ t, x: center[0], y: center[1], pose: raw });
-    this.detectSwipe(t);
+    // Two hands moving apart or together are a zoom, not a swipe.
+    if (this.zoomTwo.busy(t)) this.palmHistory.length = 0;
+    else this.detectSwipe(t);
 
     // --- holds and pointing ----------------------------------------------
     this.detectHold(t, center);
@@ -267,7 +316,7 @@ export class GestureEngine extends EventTarget {
         const duration = t - info.start;
         const end = { x: this.pointer.x, y: this.pointer.y, duration, moved: info.maxMove };
         this.emit('pinchend', end);
-        if (duration <= pc.tapMaxMs && info.maxMove <= pc.tapMaxMove) {
+        if (!info.zoomed && duration <= pc.tapMaxMs && info.maxMove <= pc.tapMaxMove) {
           this.emit('gesture', { id: 'tap', x: info.origin[0], y: info.origin[1] });
         }
         this.pinchInfo = null;
@@ -317,6 +366,64 @@ export class GestureEngine extends EventTarget {
     this.emit('gesture', { id: `swipe_${direction}`, direction, speed: Math.max(ax, ay) / dt });
   }
 
+  /** Thumb and index: closing them = zoom out, opening them = zoom in. */
+  detectOneHandZoom(t, hands, features, center) {
+    const z = this.options.zoom;
+    if (!z.enabled || hands.length > 1) {
+      this.handleZoom(t, this.zoomOne.update(t, null), 1, center);
+      return;
+    }
+    const a = features.pinchRatio;
+    const wasOpen = this.zoomOne.state === 'open';
+    const state = this.pinching ? 'closed' : a >= z.open - (wasOpen ? 0.1 : 0) ? 'open' : 'mid';
+    const openness = ramp(a, this.options.pinch.start, z.open);
+    this.handleZoom(t, this.zoomOne.update(t, state, openness, center), 1, center);
+  }
+
+  /** Two hands: moving them apart = zoom in, bringing them together = zoom out. */
+  detectTwoHandZoom(t, hands, aspect) {
+    const z = this.options.zoom;
+    if (!z.enabled) return;
+    if (hands.length < 2) {
+      // Touching hands are sometimes missed for a few frames.
+      if (this.twoSeen !== null && t - this.twoSeen <= z.graceMs) return;
+      this.twoSeen = null;
+      this.handleZoom(t, this.zoomTwo.update(t, null), 2, null);
+      return;
+    }
+    this.twoSeen = t;
+    const pts = hands.slice(0, 2).map((h) => h.landmarks.map((p) => toArray(p)).map(([x, y]) => [x * aspect, y]));
+    const palm = (p) => Math.hypot(p[9][0] - p[0][0], p[9][1] - p[0][1]);
+    const size = (palm(pts[0]) + palm(pts[1])) / 2 || 1e-6;
+    let gap = Infinity;
+    for (const a of pts[0]) for (const b of pts[1]) gap = Math.min(gap, Math.hypot(a[0] - b[0], a[1] - b[1]));
+    gap /= size;
+    const prev = this.zoomTwo.state;
+    const state =
+      gap <= z.joined + (prev === 'closed' ? 0.2 : 0) ? 'closed' : gap >= z.apart - (prev === 'open' ? 0.2 : 0) ? 'open' : 'mid';
+    const c = pts.map((p) => mean(p, PALM));
+    const mid = [((c[0][0] + c[1][0]) / 2) / aspect, (c[0][1] + c[1][1]) / 2];
+    const view = [this.options.mirror ? 1 - mid[0] : mid[0], mid[1]];
+    this.handleZoom(t, this.zoomTwo.update(t, state, ramp(gap, z.joined, z.apart)), 2, view);
+  }
+
+  handleZoom(t, events, hands, pos) {
+    for (const e of events) {
+      const [x, y] = pos ? this.mapToScreen(pos) : [0.5, 0.5];
+      if (e.type === 'progress') {
+        this.emit('zoomprogress', { direction: e.direction, progress: e.progress, hands, x, y });
+        continue;
+      }
+      // The pinch that closed a zoom out is not a click.
+      if (hands === 1 && this.pinchInfo) this.pinchInfo.zoomed = true;
+      this.hold = null;
+      this.holdQuietUntil = t + this.options.zoom.holdQuietMs;
+      this.palmHistory.length = 0;
+      this.cooldownUntil = Math.max(this.cooldownUntil, t + this.options.swipe.cooldownMs);
+      this.emit('gesture', { id: e.direction === 'in' ? 'zoom_in' : 'zoom_out', hands, x, y });
+    }
+  }
+
   detectPointing(t) {
     const pc = this.options.point;
     const side = { point_left: 'left', point_right: 'right' }[this.pose];
@@ -342,7 +449,9 @@ export class GestureEngine extends EventTarget {
 
   detectHold(t, center) {
     const hc = this.options.hold;
-    if (!hc.poses.includes(this.pose) || this.holdDisarmed || this.pinching) {
+    // With two hands in view (zoom), keeping them still is not a command.
+    const twoHands = this.zoomTwo.state !== null || this.zoomTwo.busy(t);
+    if (!hc.poses.includes(this.pose) || this.holdDisarmed || this.pinching || t < this.holdQuietUntil || twoHands) {
       if (this.hold) this.emit('holdprogress', { pose: this.pose, progress: 0 });
       this.hold = null;
       return;

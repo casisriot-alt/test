@@ -1,4 +1,7 @@
-// "Galleria": a photo carousel driven by pointing and swipes.
+// "Galleria": a photo carousel driven by pointing and swipes, with zoom.
+
+const ZOOM_STEP = 1.6;
+const ZOOM_MAX = 4;
 
 const ARTWORKS = [
   { title: 'Aurora', place: 'Tromsø', colors: ['#0b1d3a', '#1fa37a', '#a5f3c9'], shape: 'waves' },
@@ -27,20 +30,25 @@ export default {
   id: 'galleria',
   name: 'Galleria',
   icon: '🖼️',
+  zoom: true,
   hints: [
     ['point_right', 'Avanti'],
     ['point_left', 'Indietro'],
+    ['zoom_in', 'Zoom +'],
+    ['zoom_out', 'Zoom −'],
     ['swipe_left', 'Avanti'],
     ['hold_thumb_up', 'Mi piace'],
     ['hold_open_palm', 'Presentazione'],
   ],
 
-  mount(view) {
+  mount(view, ctx) {
     this.index = 0;
+    this.zoom = 1;
+    this.origin = [50, 50];
     this.likes = new Set();
     view.innerHTML = `
       <h2>Galleria</h2>
-      <p class="sub">Indica a destra o a sinistra con l'indice per sfogliare le foto (tienilo puntato per scorrerle di seguito), oppure scorri con la mano aperta.</p>
+      <p class="sub">Indica a destra o a sinistra con l'indice per sfogliare le foto (tienilo puntato per scorrerle di seguito), oppure scorri con la mano aperta. Per lo zoom avvicina o allontana pollice e indice, o le due mani.</p>
       <div class="gal">
         <div class="gal-track" data-ref="track">
           ${ARTWORKS.map(
@@ -58,6 +66,13 @@ export default {
     this.dots = [...view.querySelectorAll('.gal-dots i')];
     this.status = view.querySelector('[data-ref="status"]');
     this.likeEls = [...view.querySelectorAll('[data-like]')];
+    this.images = [...view.querySelectorAll('.gal-slide svg')];
+    // While the fingers move, the photo follows them; the zoom gesture then commits it.
+    ctx?.on(this, 'zoomprogress', ({ direction, progress, x, y }) => {
+      if (!progress) return this.applyZoom(this.zoom);
+      this.setOrigin(x, y);
+      this.applyZoom(this.zoom * ZOOM_STEP ** (direction === 'in' ? progress : -progress), true);
+    });
     view.querySelectorAll('.gal-nav').forEach((b) => b.addEventListener('click', () => this.go(this.index + Number(b.dataset.dir))));
 
     // Touch swipe too, so the gallery also works without gestures.
@@ -74,15 +89,45 @@ export default {
 
   go(i) {
     this.index = (i + ARTWORKS.length) % ARTWORKS.length;
+    this.zoom = 1;
     this.render();
+  },
+
+  /** Zoom centre: where the hand is, as a percentage of the photo. */
+  setOrigin(x, y) {
+    const r = this.track.parentElement.getBoundingClientRect();
+    const px = ((x * innerWidth - r.left) / r.width) * 100;
+    const py = ((y * innerHeight - r.top) / r.height) * 100;
+    this.origin = [Math.min(Math.max(px, 0), 100), Math.min(Math.max(py, 0), 100)];
+  },
+
+  applyZoom(scale, live = false) {
+    this.images.forEach((img, i) => {
+      const s = i === this.index ? Math.min(Math.max(scale, 1), ZOOM_MAX) : 1;
+      img.classList.toggle('live', live);
+      img.style.transformOrigin = `${this.origin[0]}% ${this.origin[1]}%`;
+      img.style.transform = s === 1 ? '' : `scale(${s.toFixed(3)})`;
+    });
+  },
+
+  zoomBy(direction, g) {
+    if (g.x !== undefined) this.setOrigin(g.x, g.y);
+    const next = Math.min(Math.max(this.zoom * (direction > 0 ? ZOOM_STEP : 1 / ZOOM_STEP), 1), ZOOM_MAX);
+    const changed = Math.abs(next - this.zoom) > 1e-3;
+    this.zoom = next < 1.05 ? 1 : next;
+    this.render();
+    if (!changed) return direction > 0 ? 'Zoom massimo' : 'Dimensione originale';
+    return this.zoom === 1 ? 'Dimensione originale' : `Zoom ${this.zoom.toFixed(1).replace('.', ',')}×`;
   },
 
   render() {
     this.track.style.transform = `translateX(${-this.index * 100}%)`;
     this.dots.forEach((d, i) => d.classList.toggle('on', i === this.index));
     this.likeEls.forEach((el, i) => el.classList.toggle('on', this.likes.has(i)));
+    this.applyZoom(this.zoom);
     const a = ARTWORKS[this.index];
-    this.status.textContent = `${this.index + 1} / ${ARTWORKS.length} · ${a.title}${this.likes.has(this.index) ? ' · ❤️ Ti piace' : ''}${this.timer ? ' · ▶︎ Presentazione' : ''}`;
+    const zoom = this.zoom > 1 ? ` · 🔍 ${this.zoom.toFixed(1).replace('.', ',')}×` : '';
+    this.status.textContent = `${this.index + 1} / ${ARTWORKS.length} · ${a.title}${zoom}${this.likes.has(this.index) ? ' · ❤️ Ti piace' : ''}${this.timer ? ' · ▶︎ Presentazione' : ''}`;
   },
 
   toggleSlideshow() {
@@ -110,6 +155,10 @@ export default {
       case 'point_left':
         this.go(this.index - 1);
         return 'Foto precedente';
+      case 'zoom_in':
+        return this.zoomBy(1, g);
+      case 'zoom_out':
+        return this.zoomBy(-1, g);
       case 'hold_thumb_up':
         if (g.repeat) return false;
         if (this.likes.has(this.index)) this.likes.delete(this.index);

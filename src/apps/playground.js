@@ -8,10 +8,12 @@ export default {
   id: 'prova',
   name: 'Prova',
   icon: '🧪',
+  zoom: true,
   hints: [
     ['point_right', 'Indica'],
     ['swipe_left', 'Scorri'],
-    ['tap', 'Clic'],
+    ['zoom_out', 'Zoom −'],
+    ['zoom_in', 'Zoom +'],
     ['hold_open_palm', 'Tieni fermo'],
     ['hold_thumb_up', 'Pollice su'],
   ],
@@ -48,8 +50,11 @@ export default {
         ${[
           ['👈 👉', 'Indica', 'Punta l\'indice a sinistra o a destra (le altre dita chiuse): avanti e indietro. Tienilo puntato per ripetere.'],
           ['🖐️↔️', 'Scorri', 'Muovi rapidamente la mano aperta a destra o a sinistra (anche in alto o in basso).'],
-          ['🤏', 'Clic', 'Unisci pollice e indice e riaprili subito: clicca dove punta il cursore.'],
-          ['🤏↕️', 'Trascina', 'Tieni pollice e indice uniti e muovi la mano.'],
+          ['👌', 'Zoom indietro', 'Tieni pollice e indice aperti e fermi un attimo, poi avvicinali fino a toccarli (a cerchio).'],
+          ['🤏↔️', 'Zoom avanti', 'Tieni pollice e indice uniti per mezzo secondo, poi allontanali.'],
+          ['🙌', 'Zoom a due mani', 'Accosta le mani di lato (pollici vicini), poi allontanale: zoom avanti. Mani lontane, poi avvicinale: zoom indietro.'],
+          ['🤏', 'Clic', 'Nell\'app Cursore: unisci pollice e indice e riaprili subito (qui e in Galleria il pizzico serve allo zoom).'],
+          ['🤏↕️', 'Trascina', 'Nelle app Cursore e Lettore: tieni pollice e indice uniti e muovi la mano.'],
           ['🖐️ ⏱️', 'Tieni fermo', 'Mantieni ferma una posa per ~1 secondo: la barra si riempie e il comando parte.'],
           ['👍 👎', 'Pollice', 'Pollice su o giù tenuto fermo: ripete il comando (es. volume).'],
           ['🤘', 'Cambia app', 'Le corna tenute ferme passano all\'app successiva, ovunque.'],
@@ -96,7 +101,7 @@ export default {
     let autoOpened = false;
     const render = (d) => {
       const lines = [
-        `stato: ${d.stato} · ${d.delegato} · ingresso ${d.ingresso} · ciclo ${d.ciclo}`,
+        `stato: ${d.stato} · ${d.delegato} · ingresso ${d.ingresso} · ciclo ${d.ciclo} · mani ${d.mani}`,
         `video: ${d.video} · ${d.fps} fps · ${d.msInferenza} ms/fotogramma`,
         `fotogrammi analizzati: ${d.fotogrammi} · con una mano: ${d.conMano}`,
         `luminosità media: ${d.luminosita ?? '?'} / 255 · verifiche CPU: ${d.verificheCpu}`,
@@ -149,7 +154,8 @@ export default {
   onGesture(g) {
     const d = describeGesture(g.id);
     if (g.repeat) return false;
-    this.entries.unshift(`<li><span>${d.emoji}</span> ${d.label} <time>${new Date().toLocaleTimeString('it-IT')}</time></li>`);
+    const extra = g.hands === 2 ? ' (due mani)' : '';
+    this.entries.unshift(`<li><span>${d.emoji}</span> ${d.label}${extra} <time>${new Date().toLocaleTimeString('it-IT')}</time></li>`);
     this.entries.length = Math.min(this.entries.length, 8);
     this.log.innerHTML = this.entries.join('');
     return g.id === 'hold_rock' ? false : d.label;

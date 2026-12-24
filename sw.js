@@ -2,7 +2,7 @@
 // App code: network first (updates arrive immediately), cache as fallback.
 // Heavy assets (WebAssembly runtime, ML model): cache first.
 
-const VERSION = 'gesto-v3';
+const VERSION = 'gesto-v4';
 const HEAVY = ['vendor/mediapipe/wasm/vision_wasm_internal.wasm', 'vendor/mediapipe/wasm/vision_wasm_internal.js', 'models/gesture_recognizer.task'];
 const SHELL = [
   './',
@@ -21,6 +21,7 @@ const SHELL = [
   'src/core/geometry.js',
   'src/core/gestures.js',
   'src/core/tracker.js',
+  'src/core/zoom.js',
   'src/ui/air-pointer.js',
   'src/ui/integrations.js',
   'src/ui/overlay.js',

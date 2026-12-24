@@ -21,10 +21,21 @@ inviata in rete. È una PWA: si installa sulla schermata Home e funziona anche o
 |---|---|---|
 | 👈 👉 Indica | Punta l'**indice** a sinistra o a destra (le altre dita chiuse); se lo tieni puntato ripete | `point_left` / `point_right` |
 | 🖐️↔️ Swipe | Muovi rapidamente la **mano aperta** a sinistra/destra/su/giù | `swipe_left` … `swipe_down` |
+| 👌 Zoom indietro | Pollice e indice **aperti e fermi** un attimo, poi avvicinali fino a toccarli (a cerchio) | `zoom_out` |
+| 🤏↔️ Zoom avanti | Pollice e indice **uniti** per mezzo secondo, poi allontanali | `zoom_in` |
+| 🙌 Zoom a due mani | **Mani unite**, poi allontanale: zoom avanti; mani lontane, poi avvicinale: zoom indietro | `zoom_in` / `zoom_out` (`hands: 2`) |
 | 🤏 Clic | Unisci **pollice e indice** e riaprili subito | `tap` |
 | 🤏↕️ Trascina | Tieni pollice e indice uniti e muovi la mano | `pinchstart` / `pinchmove` / `pinchend` |
 | ☝️ Cursore | La punta dell'indice muove un cursore sullo schermo | `pointer` |
 | ⏱️ Tieni fermo | Mantieni ferma una posa per ~0,8 s (ripete se continui) | `hold_open_palm`, `hold_fist`, `hold_point`, `hold_victory`, `hold_thumb_up`, `hold_thumb_down`, `hold_rock` |
+
+Lo zoom è attivo nelle app **Prova** e **Galleria**: lì il pizzico partendo
+dalla mano aperta e ferma è uno zoom indietro, mentre in Cursore, Lavagna e
+Lettore resta clic, disegno e trascinamento. Il movimento di ritorno subito dopo
+uno zoom (riaprire le dita, riavvicinare le mani) viene ignorato, così lo zoom
+si può ripetere; per invertire direzione tieni ferma la posizione di partenza
+per poco più di un secondo. Durante il movimento arriva anche `zoomprogress`
+(`{ direction, progress }`) per un'anteprima che segue le dita.
 
 Pose statiche: 🖐️ mano aperta, ✊ pugno, ☝️ indice in su, 👈 👉 indice a sinistra/destra, ✌️ vittoria, 👍 pollice su,
 👎 pollice giù, 🤘 corna, 🤏 pizzico. Ovunque, 🤘 tenuto fermo passa all'app successiva.
@@ -33,8 +44,8 @@ Pose statiche: 🖐️ mano aperta, ✊ pugno, ☝️ indice in su, 👈 👉 in
 
 | App | Cosa mostra |
 |---|---|
-| 🧪 **Prova** | Posa riconosciuta, estensione di ogni dito, registro dei gesti, guida |
-| 🖼️ **Galleria** | 👈 👉 o swipe per sfogliare, 👍 per "mi piace", 🖐️ per la presentazione automatica |
+| 🧪 **Prova** | Posa riconosciuta, estensione di ogni dito, registro dei gesti (anche lo zoom), guida |
+| 🖼️ **Galleria** | 👈 👉 o swipe per sfogliare, zoom con pollice e indice o con due mani (verso il punto dove si trova la mano), 👍 per "mi piace", 🖐️ per la presentazione automatica |
 | 🎵 **Musica** | Lettore (sintetizzatore Web Audio): 🖐️ play/pausa, 👈 👉 o swipe cambio brano, 👍/👎 volume |
 | 👆 **Cursore** | Mouse "in aria": indice = cursore, pizzico = clic (calcolatrice), pizzico e muovi = slider |
 | 🎨 **Lavagna** | Disegno in aria col pizzico; ✌️ cambia colore, 🖐️ cancella, 👍 annulla |
@@ -94,8 +105,10 @@ landmark registrati o di altre fonti (`engine.process({ timestamp, hands })`).
 
 Opzioni utili: `facingMode` (`user`/`environment`), `numHands`, `delegate`
 (`GPU`/`CPU`, con ripiego automatico sulla CPU se la GPU è lenta),
-`engine: { swipe: {...}, hold: { ms }, point: { dwellMs, repeatMs }, pinch: {...}, pointer: { margin } }`
-(vedi `DEFAULT_OPTIONS` in `src/core/engine.js`). Metodi: `start()`, `stop()`,
+`engine: { swipe: {...}, hold: { ms }, point: { dwellMs, repeatMs }, zoom: { enabled }, pinch: {...}, pointer: { margin } }`
+(vedi `DEFAULT_OPTIONS` in `src/core/engine.js`). Lo zoom è spento per
+impostazione predefinita (`zoom: { enabled: true }` per attivarlo, insieme a
+`numHands: 2` per quello a due mani). Metodi: `start()`, `stop()`,
 `pause()`, `resume()`, `switchCamera()`.
 
 ### 2. Incorporare Gesto in un'altra pagina (iframe + postMessage)
@@ -149,6 +162,7 @@ Mappa predefinita:
 | `hold_fist` | Esc |
 | `hold_thumb_up` / `hold_thumb_down` | Volume + / − (ripetuto finché tieni) |
 | `hold_victory` | Play/Pausa multimediale |
+| `zoom_in` / `zoom_out` | Ctrl (⌘ su Mac) + tastierino + / − (zoom di browser, PDF, immagini) |
 
 Personalizzala con un file JSON (`node bridge/server.mjs --map mappa.json`), ad
 esempio `{ "tap": "Enter", "hold_rock": "F5" }`; `--help` elenca i tasti
@@ -171,6 +185,14 @@ fotocamera ─► MediaPipe GestureRecognizer (WASM/GPU) ─► 21 punti della m
   0,45 s, con un asse dominante; il "colpo di ritorno" subito dopo viene ignorato.
 - **Pizzico**: soglie diverse per chiudere/aprire (isteresi); il clic usa la
   posizione del dito di un istante prima, il trascinamento segue il palmo.
+- **Zoom**: macchina a stati sull'apertura di pollice e indice (o sulla
+  distanza tra le due mani, misurata in palmi): la posizione di partenza deve
+  essere tenuta ferma per un attimo e il movimento completato in meno di un
+  secondo.
+- **Due mani**: seguirne due costa circa il doppio anche quando se ne vede una
+  sola, perciò il riconoscitore principale ne segue una e un secondo
+  riconoscitore cerca la seconda mano ogni 0,4 s; solo quando la trova si
+  passa a seguirle entrambe.
 - **Cursore**: filtro One Euro (stabile da fermo, reattivo in movimento) e solo
   la zona centrale dell'inquadratura viene mappata sullo schermo.
 - Front camera specchiata: destra/sinistra sono sempre dal punto di vista dell'utente.
@@ -200,9 +222,10 @@ npm run test:e2e   # end-to-end in Chromium headless (richiede Playwright e ffmp
 
 I test end-to-end usano una **fotocamera finta**: un video generato con ffmpeg
 da una foto reale di una mano che sta ferma e poi scorre di lato. Verificano
-l'intera catena (fotocamera → MediaPipe → gesti → interfaccia), il cursore in
-aria (clic sulla calcolatrice, trascinamento dello slider, scorrimento), gli
-esempi d'integrazione e il ponte PC. I landmark usati nei test unitari si
+l'intera catena (fotocamera → MediaPipe → gesti → interfaccia), l'indice
+puntato a destra e a sinistra, lo zoom a due mani (con le due mani reali di una
+foto) e a una mano, il cursore in aria (clic sulla calcolatrice, trascinamento
+dello slider, scorrimento), gli esempi d'integrazione e il ponte PC. I landmark usati nei test unitari si
 rigenerano con `node tests/fixtures/generate-landmarks.mjs`.
 
 ## Se la mano non viene riconosciuta
@@ -227,6 +250,9 @@ luminosità, mani trovate, errori e browser; il pulsante **Copia** copia tutto,
 - Su telefoni datati il riconoscimento può scendere a 10–15 fotogrammi al
   secondo: gli swipe vanno fatti un po' più lenti (o scegli sensibilità "Alta").
 - Il ponte PC su Linux richiede X11 (`xdotool`); su Wayland non funziona.
+- Le mani che si toccano o si sovrappongono a volte vengono viste come una sola:
+  per lo zoom a due mani accostale di lato (pollici vicini) invece che palmo
+  contro palmo.
 - Il browser non può controllare le app native del telefono: per quelle si usa
   il ponte (verso il computer) oppure si integra la libreria nella propria web app.
 

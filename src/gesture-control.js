@@ -19,13 +19,15 @@ export { GestureEngine } from './core/engine.js';
 export { GESTURES, POSES, describeGesture, describePose } from './core/gestures.js';
 
 const MAX_SIDE = 640; // frames are scaled down to this size before inference
+const HANDS_PROBE_MS = 400; // with one hand in view, look for a second one this often
+const HANDS_KEEP_MS = 1500; // keep following two hands this long after seeing them
 
 export class GestureController extends EventTarget {
   /**
    * @param {object} options
    * @param {HTMLVideoElement} [options.video]  element that shows the camera (created if missing)
    * @param {'user'|'environment'} [options.facingMode]
-   * @param {number} [options.numHands]
+   * @param {number} [options.numHands]  most hands to follow (1 or 2)
    * @param {'GPU'|'CPU'} [options.delegate]
    * @param {'canvas'|'video'} [options.input]  how frames reach MediaPipe (canvas copy is the robust default)
    * @param {object} [options.engine]  GestureEngine options
@@ -34,7 +36,12 @@ export class GestureController extends EventTarget {
     super();
     this.video = video ?? Object.assign(document.createElement('video'), { muted: true, playsInline: true });
     this.facingMode = facingMode;
-    this.numHands = numHands;
+    this.maxHands = numHands; // what the app wants
+    this.numHands = 1; // what the main recognizer follows right now (see probeHands)
+    this.prober = null; // CPU recognizer that looks for a second hand
+    this.switchingHands = false;
+    this.twoHandsAt = -Infinity;
+    this.lastHandsProbe = 0;
     this.delegate = delegate;
     this.input = input;
     this.engine = new GestureEngine({ mirror: facingMode === 'user', ...engine });
@@ -73,6 +80,7 @@ export class GestureController extends EventTarget {
       lastError: '',
       brightness: null,
       checks: 0,
+      probes: 0,
       notes: [],
     };
   }
@@ -147,6 +155,7 @@ export class GestureController extends EventTarget {
       this.watchdog = setInterval(() => this.checkHealth(), 1000);
       this.setStatus('running');
       this.schedule();
+      this.loadProber();
     } catch (err) {
       this.setStatus('error', err.message || String(err));
       throw err;
@@ -162,6 +171,7 @@ export class GestureController extends EventTarget {
     this.video.srcObject = null;
     this.engine.reset();
     this.closeChecker();
+    this.closeProber();
     this.setStatus('stopped');
   }
 
@@ -197,9 +207,74 @@ export class GestureController extends EventTarget {
     this.engine.setOptions({ mirror: mirrored });
   }
 
+  /** Most hands to follow. With 2, a second hand is looked for only now and then (see probeHands). */
   async setNumHands(n) {
+    this.maxHands = n;
+    if (n < 2) {
+      this.closeProber();
+      await this.applyHands(1);
+    } else if (this.running) {
+      this.loadProber();
+    }
+  }
+
+  async applyHands(n) {
+    if (n === this.numHands) return;
     this.numHands = n;
-    await this.recognizer?.setOptions({ numHands: n });
+    if (!this.recognizer) return;
+    this.switchingHands = true;
+    try {
+      await this.recognizer.setOptions({ numHands: n });
+    } finally {
+      this.switchingHands = false;
+    }
+  }
+
+  /**
+   * Following two hands costs about twice as much as one, even with only one
+   * in view (MediaPipe then searches the whole image for the second hand on
+   * every frame), and switching between the two costs a couple of slow frames.
+   * So the main recognizer follows one hand, and a second one (CPU, no
+   * tracking) looks for another hand every HANDS_PROBE_MS: only when there
+   * are two does the main one start following both.
+   */
+  probeHands(source, hands, now) {
+    if (this.maxHands < 2) return hands;
+    if (hands.length >= 2) {
+      this.twoHandsAt = now;
+      return hands;
+    }
+    if (this.numHands === 2) {
+      if (now - this.twoHandsAt > HANDS_KEEP_MS) this.applyHands(1).catch(() => {});
+      return hands;
+    }
+    if (hands.length !== 1 || now - this.lastHandsProbe < HANDS_PROBE_MS) return hands;
+    this.lastHandsProbe = now;
+    if (!this.prober) return hands;
+    this.diag.probes++;
+    const found = toEngineHands(this.prober.recognize(source));
+    if (found.length < 2) return hands;
+    // Two hands: use what the probe saw for this frame, and follow both from now on.
+    this.twoHandsAt = now;
+    this.applyHands(2).catch(() => {});
+    return found;
+  }
+
+  loadProber() {
+    if (this.maxHands < 2 || this.prober || this.proberLoading) return;
+    const loading = createRecognizer({ numHands: 2, delegate: 'CPU', runningMode: 'IMAGE' })
+      .then(({ recognizer }) => {
+        if (this.proberLoading === loading && this.maxHands >= 2) this.prober = recognizer;
+        else recognizer.close();
+      })
+      .catch((err) => this.note(`Ricerca della seconda mano non disponibile: ${err.message}`));
+    this.proberLoading = loading;
+  }
+
+  closeProber() {
+    this.prober?.close();
+    this.prober = null;
+    this.proberLoading = null;
   }
 
   onVisibility() {
@@ -274,7 +349,7 @@ export class GestureController extends EventTarget {
 
   processFrame() {
     const v = this.video;
-    if (this.paused || v.readyState < 2 || !v.videoWidth || !this.recognizer) return;
+    if (this.paused || this.switchingHands || v.readyState < 2 || !v.videoWidth || !this.recognizer) return;
     const now = performance.now();
     // With requestAnimationFrame we may be called again before a new frame.
     if (this.loopMode === 'raf' && v.currentTime === this.lastVideoTime && now - this.lastProcessedAt < 100) return;
@@ -292,7 +367,7 @@ export class GestureController extends EventTarget {
     this.inferenceMs = this.inferenceMs * 0.9 + (performance.now() - t0) * 0.1;
     this.lastResult = result;
     this.diag.frames++;
-    const hands = toEngineHands(result);
+    const hands = this.probeHands(source, toEngineHands(result), now);
     if (hands.length) {
       this.diag.framesWithHands++;
       this.lastHandAt = now;
@@ -377,6 +452,7 @@ export class GestureController extends EventTarget {
       delegato: this.activeDelegate ?? '-',
       ingresso: this.input,
       ciclo: this.loopMode,
+      mani: this.maxHands > 1 ? `${this.numHands} (fino a ${this.maxHands}, ${this.diag.probes} ricerche)` : '1',
       video: `${v.videoWidth}×${v.videoHeight}${v.paused ? ' (in pausa)' : ''}`,
       fps: this.frameTimes.length,
       msInferenza: Math.round(this.inferenceMs),

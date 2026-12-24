@@ -125,6 +125,16 @@ function flashHint(id) {
   setTimeout(() => chip.classList.remove('flash'), 500);
 }
 
+/**
+ * Zoom only where the app wants it: elsewhere a pinch is a click or a stroke.
+ * Two-hand zoom needs the second hand to be tracked.
+ */
+function applyAppEngine(app) {
+  engine.setOptions({ zoom: { enabled: !!app.zoom } });
+  const hands = Math.max(Number(settings.numHands) || 1, app.zoom ? 2 : 1);
+  if (hands !== controller.maxHands) controller.setNumHands(hands);
+}
+
 function switchApp(id) {
   const next = APPS.find((a) => a.id === id) ?? APPS[0];
   if (next === active) return;
@@ -136,6 +146,7 @@ function switchApp(id) {
   active.tab.setAttribute('aria-current', 'page');
   active.view.scrollTop = 0;
   renderHints(active);
+  applyAppEngine(active);
   active.activate?.();
   settings.app = active.id;
   persist();
@@ -165,6 +176,7 @@ controller.on('holdprogress', ({ progress }) => {
   airPointer.setProgress(progress);
   preview.style.setProperty('--hold', progress.toFixed(3));
 });
+controller.on('zoomprogress', ({ progress }) => preview.style.setProperty('--hold', progress.toFixed(3)));
 
 controller.on('gesture', (g) => {
   integrations.send('gesture', g);
@@ -315,6 +327,7 @@ function fillForm() {
 
 function applySettings(changed) {
   engine.setOptions(engineOptionsFrom(settings));
+  if (active) applyAppEngine(active);
   preview.classList.toggle('hidden', !settings.showPreview);
   integrations.configure(settings);
   if (changed === 'facingMode') {
@@ -323,7 +336,7 @@ function applySettings(changed) {
       .then(() => preview.classList.toggle('mirrored', controller.mirrored))
       .catch((err) => toast('⚠️', err.message));
   }
-  if (changed === 'numHands') controller.setNumHands(Number(settings.numHands));
+  if (changed === 'numHands' && active) applyAppEngine(active);
   if (changed === 'gpu') {
     controller.setDelegate(settings.gpu ? 'GPU' : 'CPU').then(() => {
       if (controller.running) toast('⚙️', `Riconoscimento su ${controller.activeDelegate}`);

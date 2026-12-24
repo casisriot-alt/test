@@ -28,6 +28,9 @@ export const GESTURES = {
   // Pointing: the index finger held towards a side (repeats if kept there).
   point_left: { label: 'Indica a sinistra', emoji: '👈' },
   point_right: { label: 'Indica a destra', emoji: '👉' },
+  // Zoom: thumb and index closing (out) / opening (in), or two hands.
+  zoom_in: { label: 'Zoom avanti', emoji: '🔍➕' },
+  zoom_out: { label: 'Zoom indietro', emoji: '🔍➖' },
   tap: { label: 'Pizzico rapido (clic)', emoji: '🤏' },
   hold_open_palm: { label: 'Mano aperta ferma', emoji: '🖐️' },
   hold_fist: { label: 'Pugno fermo', emoji: '✊' },

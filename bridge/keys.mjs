@@ -21,6 +21,10 @@ export const KEYS = {
   PlayPause: { linux: 'XF86AudioPlay', darwin: 49, win32: 179 },
   NextTrack: { linux: 'XF86AudioNext', darwin: 124, win32: 176 },
   PrevTrack: { linux: 'XF86AudioPrev', darwin: 123, win32: 177 },
+  // Ctrl/⌘ with the keypad + and −: zoom in browsers, PDF and image viewers,
+  // whatever the keyboard layout.
+  ZoomIn: { linux: 'ctrl+KP_Add', darwin: { code: 69, using: 'command' }, win32: '^{ADD}' },
+  ZoomOut: { linux: 'ctrl+KP_Subtract', darwin: { code: 78, using: 'command' }, win32: '^{SUBTRACT}' },
 };
 
 /** Default gesture -> key mapping: presentations, video and music players. */
@@ -36,6 +40,8 @@ export const DEFAULT_MAP = {
   hold_thumb_up: 'VolumeUp',
   hold_thumb_down: 'VolumeDown',
   hold_victory: 'PlayPause',
+  zoom_in: 'ZoomIn',
+  zoom_out: 'ZoomOut',
 };
 
 /** Keys that may repeat while a pose is held (others fire once). */
@@ -73,7 +79,9 @@ export function createKeySender({ platform = process.platform, dryRun = false, l
               ? 'set volume output volume ((output volume of (get volume settings)) - 6)'
               : code === 'mute'
                 ? 'set volume output muted (not (output muted of (get volume settings)))'
-                : `tell application "System Events" to key code ${Number(code)}`;
+                : typeof code === 'object'
+                  ? `tell application "System Events" to key code ${Number(code.code)} using ${code.using} down`
+                  : `tell application "System Events" to key code ${Number(code)}`;
         execFile('osascript', ['-e', script], (err) => err && log(`  ⚠ osascript: ${err.message} (serve il permesso "Accessibilità" per il Terminale)`));
       },
       close() {},

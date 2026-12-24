@@ -17,6 +17,8 @@ export const KEY_MAP = {
   swipe_down: 'ArrowUp',
   point_right: 'ArrowRight',
   point_left: 'ArrowLeft',
+  zoom_in: '+',
+  zoom_out: '-',
   hold_open_palm: ' ',
   hold_fist: 'Escape',
   tap: 'Enter',
