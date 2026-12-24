@@ -9,6 +9,7 @@ export default {
   name: 'Prova',
   icon: '🧪',
   hints: [
+    ['point_right', 'Indica'],
     ['swipe_left', 'Scorri'],
     ['tap', 'Clic'],
     ['hold_open_palm', 'Tieni fermo'],
@@ -45,7 +46,8 @@ export default {
       <h3 class="pg-h">Guida</h3>
       <div class="pg-guide">
         ${[
-          ['👈 👉', 'Scorri', 'Muovi rapidamente la mano aperta a destra o a sinistra (anche in alto o in basso).'],
+          ['👈 👉', 'Indica', 'Punta l\'indice a sinistra o a destra (le altre dita chiuse): avanti e indietro. Tienilo puntato per ripetere.'],
+          ['🖐️↔️', 'Scorri', 'Muovi rapidamente la mano aperta a destra o a sinistra (anche in alto o in basso).'],
           ['🤏', 'Clic', 'Unisci pollice e indice e riaprili subito: clicca dove punta il cursore.'],
           ['🤏↕️', 'Trascina', 'Tieni pollice e indice uniti e muovi la mano.'],
           ['🖐️ ⏱️', 'Tieni fermo', 'Mantieni ferma una posa per ~1 secondo: la barra si riempie e il comando parte.'],

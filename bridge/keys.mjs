@@ -29,6 +29,8 @@ export const DEFAULT_MAP = {
   swipe_right: 'Left', // previous slide / seek back
   swipe_up: 'PageDown',
   swipe_down: 'PageUp',
+  point_right: 'Right', // next slide (repeats while pointing)
+  point_left: 'Left', // previous slide
   hold_open_palm: 'Space', // play / pause
   hold_fist: 'Escape',
   hold_thumb_up: 'VolumeUp',

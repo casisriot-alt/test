@@ -1,4 +1,4 @@
-// "Galleria": a photo carousel driven by swipes.
+// "Galleria": a photo carousel driven by pointing and swipes.
 
 const ARTWORKS = [
   { title: 'Aurora', place: 'Tromsø', colors: ['#0b1d3a', '#1fa37a', '#a5f3c9'], shape: 'waves' },
@@ -28,8 +28,9 @@ export default {
   name: 'Galleria',
   icon: '🖼️',
   hints: [
+    ['point_right', 'Avanti'],
+    ['point_left', 'Indietro'],
     ['swipe_left', 'Avanti'],
-    ['swipe_right', 'Indietro'],
     ['hold_thumb_up', 'Mi piace'],
     ['hold_open_palm', 'Presentazione'],
   ],
@@ -39,7 +40,7 @@ export default {
     this.likes = new Set();
     view.innerHTML = `
       <h2>Galleria</h2>
-      <p class="sub">Scorri con la mano aperta per sfogliare le foto.</p>
+      <p class="sub">Indica a destra o a sinistra con l'indice per sfogliare le foto (tienilo puntato per scorrerle di seguito), oppure scorri con la mano aperta.</p>
       <div class="gal">
         <div class="gal-track" data-ref="track">
           ${ARTWORKS.map(
@@ -102,9 +103,11 @@ export default {
   onGesture(g) {
     switch (g.id) {
       case 'swipe_left':
+      case 'point_right':
         this.go(this.index + 1);
         return 'Foto successiva';
       case 'swipe_right':
+      case 'point_left':
         this.go(this.index - 1);
         return 'Foto precedente';
       case 'hold_thumb_up':

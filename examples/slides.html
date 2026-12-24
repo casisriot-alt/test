@@ -41,8 +41,8 @@
 
     const gc = new GestureController({ video: document.getElementById('cam') });
     gc.on('gesture', ({ id, repeat }) => {
-      if (id === 'swipe_left') show(current + 1);
-      if (id === 'swipe_right') show(current - 1);
+      if (id === 'swipe_left' || id === 'point_right') show(current + 1);
+      if (id === 'swipe_right' || id === 'point_left') show(current - 1);
       if (id === 'hold_open_palm' && !repeat) show(0);
     });
     gc.on('pose', ({ pose }) => (document.getElementById('info').textContent = `Posa: ${pose}`));

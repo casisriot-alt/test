@@ -67,17 +67,27 @@ export function analyzeHand(landmarks, world, aspect = 1) {
   const fingers = { thumb: thumbScore(p, palm) };
   for (const f of LONG_FINGERS) fingers[f] = longFingerScore(p, FINGERS[f]);
 
-  // Thumb direction in image space (y grows downwards), aspect corrected.
-  const tx = (img[4][0] - img[2][0]) * aspect;
-  const ty = img[4][1] - img[2][1];
-  const tl = Math.hypot(tx, ty) || 1e-6;
+  // Directions in image space (y grows downwards), aspect corrected.
+  const dir2d = (a, b) => {
+    const x = (img[b][0] - img[a][0]) * aspect;
+    const y = img[b][1] - img[a][1];
+    const l = Math.hypot(x, y) || 1e-6;
+    return { v: [x / l, y / l], l };
+  };
+  const thumb = dir2d(2, 4);
+  const index = dir2d(5, 8);
+  const palm2d = dir2d(0, 9).l;
 
   return {
     fingers,
     palmSize: palm,
     pinchRatio: dist(p[4], p[8]) / palm,
     indexReach: dist(p[0], p[8]) / dist(p[0], p[5]),
-    thumbDir: [tx / tl, ty / tl],
+    thumbDir: thumb.v,
+    indexDir: index.v,
+    // Index length on screen / palm length on screen: small when the finger
+    // points at the camera (its direction on screen is then meaningless).
+    indexLength: index.l / palm2d,
   };
 }
 
@@ -100,6 +110,26 @@ export function classifyFeatures(features) {
   if (ext('index') && ext('middle') && curl('ring') && curl('pinky')) return 'victory';
   if (ext('index') && ext('pinky') && curl('middle') && curl('ring')) return 'rock';
   return 'none';
+}
+
+/**
+ * Pointing sideways. The tangent of the largest angle from the horizontal:
+ * ~40° to start pointing to a side, ~50° to keep pointing (hysteresis, so the
+ * direction doesn't flicker), and the shortest the finger may look on screen.
+ */
+export const POINT_SIDE = { enter: 0.84, stay: 1.19, minLength: 0.45 };
+
+/**
+ * Direction of a pointing index finger: 'left', 'right' or null (up, down, or
+ * towards the camera). Left and right are the user's when `mirror` is set
+ * (front camera). `previous` is the current side, for the hysteresis.
+ */
+export function pointDirection(features, { mirror = false, previous = null } = {}) {
+  const [x, y] = features.indexDir;
+  if (features.indexLength < POINT_SIDE.minLength) return null;
+  const side = (mirror ? -x : x) > 0 ? 'right' : 'left';
+  const limit = previous === side ? POINT_SIDE.stay : POINT_SIDE.enter;
+  return Math.abs(y) <= limit * Math.abs(x) ? side : null;
 }
 
 /** Confidence of a geometric classification: how far fingers are from the thresholds. */

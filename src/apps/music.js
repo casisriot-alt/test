@@ -20,8 +20,8 @@ export default {
   icon: '🎵',
   hints: [
     ['hold_open_palm', 'Play / Pausa'],
-    ['swipe_left', 'Brano succ.'],
-    ['swipe_right', 'Brano prec.'],
+    ['point_right', 'Brano succ.'],
+    ['point_left', 'Brano prec.'],
     ['hold_thumb_up', 'Volume +'],
     ['hold_thumb_down', 'Volume −'],
   ],
@@ -217,6 +217,10 @@ export default {
         return this.skip(1);
       case 'swipe_right':
         return this.skip(-1);
+      case 'point_right':
+        return g.repeat ? false : this.skip(1);
+      case 'point_left':
+        return g.repeat ? false : this.skip(-1);
       case 'hold_thumb_up':
         return this.setVolume(this.volume + 0.1);
       case 'hold_thumb_down':

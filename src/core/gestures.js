@@ -5,7 +5,9 @@ export const POSES = {
   none: { label: 'Nessuna', emoji: '·' },
   open_palm: { label: 'Mano aperta', emoji: '🖐️' },
   fist: { label: 'Pugno', emoji: '✊' },
-  point: { label: 'Indice', emoji: '☝️' },
+  point: { label: 'Indice in su', emoji: '☝️' },
+  point_left: { label: 'Indice a sinistra', emoji: '👈' },
+  point_right: { label: 'Indice a destra', emoji: '👉' },
   victory: { label: 'Vittoria', emoji: '✌️' },
   thumb_up: { label: 'Pollice su', emoji: '👍' },
   thumb_down: { label: 'Pollice giù', emoji: '👎' },
@@ -18,14 +20,18 @@ export const POSES = {
  * emitted by the engine as a `gesture` event with `detail.id` set to the key.
  */
 export const GESTURES = {
-  swipe_left: { label: 'Scorri a sinistra', emoji: '👈' },
-  swipe_right: { label: 'Scorri a destra', emoji: '👉' },
-  swipe_up: { label: 'Scorri in alto', emoji: '👆' },
-  swipe_down: { label: 'Scorri in basso', emoji: '👇' },
+  // Swipes are made with the open hand: the arrow shows where it moves.
+  swipe_left: { label: 'Scorri a sinistra (mano aperta)', emoji: '⬅️🖐️' },
+  swipe_right: { label: 'Scorri a destra (mano aperta)', emoji: '🖐️➡️' },
+  swipe_up: { label: 'Scorri in alto (mano aperta)', emoji: '🖐️⬆️' },
+  swipe_down: { label: 'Scorri in basso (mano aperta)', emoji: '🖐️⬇️' },
+  // Pointing: the index finger held towards a side (repeats if kept there).
+  point_left: { label: 'Indica a sinistra', emoji: '👈' },
+  point_right: { label: 'Indica a destra', emoji: '👉' },
   tap: { label: 'Pizzico rapido (clic)', emoji: '🤏' },
   hold_open_palm: { label: 'Mano aperta ferma', emoji: '🖐️' },
   hold_fist: { label: 'Pugno fermo', emoji: '✊' },
-  hold_point: { label: 'Indice fermo', emoji: '☝️' },
+  hold_point: { label: 'Indice in su fermo', emoji: '☝️' },
   hold_victory: { label: 'Vittoria ferma', emoji: '✌️' },
   hold_thumb_up: { label: 'Pollice su fermo', emoji: '👍' },
   hold_thumb_down: { label: 'Pollice giù fermo', emoji: '👎' },

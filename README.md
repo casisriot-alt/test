@@ -19,13 +19,14 @@ inviata in rete. È una PWA: si installa sulla schermata Home e funziona anche o
 
 | Gesto | Come si fa | Evento |
 |---|---|---|
-| 👈 👉 👆 👇 Swipe | Muovi rapidamente la **mano aperta** a sinistra/destra/su/giù | `swipe_left` … `swipe_down` |
+| 👈 👉 Indica | Punta l'**indice** a sinistra o a destra (le altre dita chiuse); se lo tieni puntato ripete | `point_left` / `point_right` |
+| 🖐️↔️ Swipe | Muovi rapidamente la **mano aperta** a sinistra/destra/su/giù | `swipe_left` … `swipe_down` |
 | 🤏 Clic | Unisci **pollice e indice** e riaprili subito | `tap` |
 | 🤏↕️ Trascina | Tieni pollice e indice uniti e muovi la mano | `pinchstart` / `pinchmove` / `pinchend` |
 | ☝️ Cursore | La punta dell'indice muove un cursore sullo schermo | `pointer` |
 | ⏱️ Tieni fermo | Mantieni ferma una posa per ~0,8 s (ripete se continui) | `hold_open_palm`, `hold_fist`, `hold_point`, `hold_victory`, `hold_thumb_up`, `hold_thumb_down`, `hold_rock` |
 
-Pose statiche: 🖐️ mano aperta, ✊ pugno, ☝️ indice, ✌️ vittoria, 👍 pollice su,
+Pose statiche: 🖐️ mano aperta, ✊ pugno, ☝️ indice in su, 👈 👉 indice a sinistra/destra, ✌️ vittoria, 👍 pollice su,
 👎 pollice giù, 🤘 corna, 🤏 pizzico. Ovunque, 🤘 tenuto fermo passa all'app successiva.
 
 ## App dimostrative
@@ -33,8 +34,8 @@ Pose statiche: 🖐️ mano aperta, ✊ pugno, ☝️ indice, ✌️ vittoria, �
 | App | Cosa mostra |
 |---|---|
 | 🧪 **Prova** | Posa riconosciuta, estensione di ogni dito, registro dei gesti, guida |
-| 🖼️ **Galleria** | Swipe per sfogliare, 👍 per "mi piace", 🖐️ per la presentazione automatica |
-| 🎵 **Musica** | Lettore (sintetizzatore Web Audio): 🖐️ play/pausa, swipe cambio brano, 👍/👎 volume |
+| 🖼️ **Galleria** | 👈 👉 o swipe per sfogliare, 👍 per "mi piace", 🖐️ per la presentazione automatica |
+| 🎵 **Musica** | Lettore (sintetizzatore Web Audio): 🖐️ play/pausa, 👈 👉 o swipe cambio brano, 👍/👎 volume |
 | 👆 **Cursore** | Mouse "in aria": indice = cursore, pizzico = clic (calcolatrice), pizzico e muovi = slider |
 | 🎨 **Lavagna** | Disegno in aria col pizzico; ✌️ cambia colore, 🖐️ cancella, 👍 annulla |
 | 📖 **Lettore** | Swipe su/giù per sfogliare, pizzica e trascina per scorrere, 👍/👎 dimensione testo |
@@ -93,7 +94,7 @@ landmark registrati o di altre fonti (`engine.process({ timestamp, hands })`).
 
 Opzioni utili: `facingMode` (`user`/`environment`), `numHands`, `delegate`
 (`GPU`/`CPU`, con ripiego automatico sulla CPU se la GPU è lenta),
-`engine: { swipe: {...}, hold: { ms }, pinch: {...}, pointer: { margin } }`
+`engine: { swipe: {...}, hold: { ms }, point: { dwellMs, repeatMs }, pinch: {...}, pointer: { margin } }`
 (vedi `DEFAULT_OPTIONS` in `src/core/engine.js`). Metodi: `start()`, `stop()`,
 `pause()`, `resume()`, `switchCamera()`.
 
@@ -141,6 +142,7 @@ Mappa predefinita:
 
 | Gesto | Tasto |
 |---|---|
+| `point_right` / `point_left` | → / ← (slide successiva/precedente, ripetuto finché punti) |
 | `swipe_left` / `swipe_right` | → / ← (slide successiva/precedente) |
 | `swipe_up` / `swipe_down` | Pagina giù / Pagina su |
 | `hold_open_palm` | Spazio (play/pausa) |

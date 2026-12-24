@@ -4,7 +4,7 @@
 // recorded or synthetic data. Feed it with `process(frame)` once per video
 // frame, with or without hands, and listen to the events it dispatches:
 //
-//   'gesture'      discrete gestures: {id, ...} (see gestures.js)
+//   'gesture'      discrete gestures: {id, repeat?, ...} (see gestures.js)
 //   'pose'         stable pose changed: {pose, previous}
 //   'pointer'      air cursor position: {x, y, pose, pinching} (0..1, user's view)
 //   'pinchstart' / 'pinchmove' / 'pinchend'   {x, y, ...}
@@ -12,7 +12,7 @@
 //   'hand'         {present} when the hand appears / disappears
 //   'frame'        per-frame summary for debugging overlays
 
-import { analyzeHand, classifyFeatures, fusePose } from './classifier.js';
+import { analyzeHand, classifyFeatures, fusePose, pointDirection } from './classifier.js';
 import { clamp, dist2d, mean, toArray } from './geometry.js';
 import { PointFilter } from './filters.js';
 
@@ -35,6 +35,13 @@ export const DEFAULT_OPTIONS = {
     cooldownMs: 600,
     oppositeBlockMs: 900, // ignore the "return stroke" right after a swipe
     poses: ['open_palm', 'none'],
+  },
+  point: {
+    // Index pointing to the user's left / right: point_left / point_right.
+    dwellMs: 200, // the pose must last this long before the gesture fires
+    repeatDelayMs: 1000, // keep pointing: it repeats after this delay...
+    repeatMs: 500, // ... and then at this interval
+    graceMs: 400, // a short drop-out (blur, a missed frame) doesn't fire again
   },
   pinch: {
     start: 0.25, // thumb-index distance / palm size to start a pinch
@@ -92,6 +99,7 @@ export class GestureEngine extends EventTarget {
     this.cooldownUntil = 0;
     this.hold = null;
     this.holdDisarmed = false;
+    this.pointState = null;
     this.lastCenter = null;
     this.pointerFilter?.reset();
   }
@@ -128,6 +136,13 @@ export class GestureEngine extends EventTarget {
     const features = analyzeHand(img, hand.world, aspect);
     const geometric = classifyFeatures(features);
     let raw = fusePose(geometric, hand.category, hand.score, this.options.classifier);
+    // Pointing sideways. MediaPipe's model only knows the upright finger
+    // ("Pointing_Up"), so for a horizontal finger the geometry decides.
+    if (raw === 'point' || (geometric === 'point' && this.options.classifier !== 'model')) {
+      const previous = { point_left: 'left', point_right: 'right' }[this.pose] ?? null;
+      const side = pointDirection(features, { mirror: this.options.mirror, previous });
+      if (side) raw = `point_${side}`;
+    }
 
     // --- user-perspective positions (x mirrored for the selfie camera) ---
     const view = (p) => [this.options.mirror ? 1 - p[0] : p[0], p[1]];
@@ -171,8 +186,9 @@ export class GestureEngine extends EventTarget {
     this.palmHistory.push({ t, x: center[0], y: center[1], pose: raw });
     this.detectSwipe(t);
 
-    // --- holds -----------------------------------------------------------
+    // --- holds and pointing ----------------------------------------------
     this.detectHold(t, center);
+    this.detectPointing(t);
 
     this.emit('frame', {
       timestamp: t,
@@ -299,6 +315,29 @@ export class GestureEngine extends EventTarget {
     this.hold = null;
     this.holdDisarmed = true;
     this.emit('gesture', { id: `swipe_${direction}`, direction, speed: Math.max(ax, ay) / dt });
+  }
+
+  detectPointing(t) {
+    const pc = this.options.point;
+    const side = { point_left: 'left', point_right: 'right' }[this.pose];
+    const st = this.pointState;
+    if (!side || this.pinching) {
+      if (st) {
+        st.lostAt ??= t;
+        if (t - st.lostAt > pc.graceMs) this.pointState = null;
+      }
+      return;
+    }
+    if (!st || st.side !== side) {
+      this.pointState = { side, start: t, fired: 0, lastFire: 0, lostAt: null };
+      return;
+    }
+    st.lostAt = null;
+    const due = st.fired === 0 ? st.start + pc.dwellMs : st.lastFire + (st.fired === 1 ? pc.repeatDelayMs : pc.repeatMs);
+    if (t < due) return;
+    st.lastFire = t;
+    st.fired++;
+    this.emit('gesture', { id: `point_${side}`, direction: side, repeat: st.fired > 1 });
   }
 
   detectHold(t, center) {

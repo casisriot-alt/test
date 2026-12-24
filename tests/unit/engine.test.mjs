@@ -6,6 +6,11 @@ import { fixtureHand, frame, makePinch, record } from './helpers.mjs';
 const palm = fixtureHand('right_hands.jpg', 0);
 const fist = fixtureHand('fist.jpg');
 const thumbUp = fixtureHand('thumb_up.jpg');
+const pointUp = fixtureHand('pointing_up.jpg');
+// The selfie camera is mirrored: a finger pointing to the left of the image
+// points to the user's right.
+const pointUserRight = fixtureHand('pointing_up_ccw.jpg');
+const pointUserLeft = fixtureHand('pointing_up_cw.jpg');
 const STEP = 33; // ~30 fps
 
 function run(engine, frames) {
@@ -161,4 +166,59 @@ test('follows the same hand when two are visible', () => {
   const c0 = engine.lastCenter;
   engine.process(both(33));
   assert.ok(Math.abs(engine.lastCenter[0] - c0[0]) < 0.01);
+});
+
+const timed = (events) => events.filter((e) => e.type === 'gesture');
+
+test('pointing to a side fires point_<side> quickly, then repeats while held', () => {
+  const engine = new GestureEngine();
+  const events = [];
+  engine.addEventListener('gesture', (e) => events.push({ ...e.detail, t: engine.lastSeen }));
+  run(engine, still(pointUserRight, 0, 2600));
+  assert.equal(engine.pose, 'point_right');
+  const ids = events.map((e) => e.id);
+  assert.ok(ids.length >= 3 && ids.every((id) => id === 'point_right'), ids.join());
+  assert.equal(events[0].repeat, false);
+  assert.ok(events[0].t <= 400, `first one after ${events[0].t} ms`);
+  assert.ok(events[1].repeat && events[1].t - events[0].t >= 1000, 'first repeat after the delay');
+  assert.ok(events[2].t - events[1].t >= 500 && events[2].t - events[1].t < 600, 'then faster');
+});
+
+test('pointing left, right and up are different gestures', () => {
+  const left = new GestureEngine();
+  const e1 = record(left);
+  run(left, still(pointUserLeft, 0, 600));
+  assert.deepEqual(gestures(e1), ['point_left']);
+
+  // Rear camera: not mirrored, the same image points the other way.
+  const rear = new GestureEngine({ mirror: false });
+  const e2 = record(rear);
+  run(rear, still(pointUserLeft, 0, 600));
+  assert.deepEqual(gestures(e2), ['point_right']);
+
+  // Pointing up is the usual "point" pose, with its hold; no sideways gesture.
+  const up = new GestureEngine();
+  const e3 = record(up);
+  run(up, still(pointUp, 0, 1200));
+  assert.equal(up.pose, 'point');
+  assert.deepEqual(gestures(e3), ['hold_point']);
+});
+
+test('pointing sideways never fires hold_point, and a short drop-out does not fire again', () => {
+  const engine = new GestureEngine();
+  const events = record(engine);
+  run(engine, [
+    ...still(pointUserRight, 0, 600),
+    ...still(fist, 633, 130), // a few bad frames
+    ...still(pointUserRight, 800, 400),
+  ]);
+  assert.deepEqual(gestures(events), ['point_right']);
+});
+
+test('changing side fires the other side', () => {
+  const engine = new GestureEngine();
+  const events = record(engine);
+  run(engine, [...still(pointUserRight, 0, 500), ...still(pointUserLeft, 533, 500)]);
+  assert.deepEqual(gestures(events), ['point_right', 'point_left']);
+  assert.ok(timed(events).every((g) => !g.repeat));
 });

@@ -19,7 +19,7 @@
     <h1>La mia app</h1>
     <p>Questa pagina non contiene codice di riconoscimento: incorpora Gesto in un <code>&lt;iframe allow="camera"&gt;</code> e riceve le gesture con <code>postMessage</code>.</p>
     <div class="counter" id="counter">0</div>
-    <p>👉 / 👈 cambiano il numero, 👍 tenuto fermo aggiunge 10.</p>
+    <p>👉 / 👈 (indice puntato a destra o a sinistra) cambiano il numero, 👍 tenuto fermo aggiunge 10.</p>
     <h2>Eventi ricevuti</h2>
     <ol id="log"></ol>
   </main>
@@ -31,8 +31,8 @@
     window.addEventListener('message', (e) => {
       const msg = e.data;
       if (!msg || msg.source !== 'gesto' || msg.type !== 'gesture') return;
-      if (msg.id === 'swipe_right') n++;
-      if (msg.id === 'swipe_left') n--;
+      if (msg.id === 'point_right' || msg.id === 'swipe_right') n++;
+      if (msg.id === 'point_left' || msg.id === 'swipe_left') n--;
       if (msg.id === 'hold_thumb_up') n += 10;
       counter.textContent = n;
       const li = document.createElement('li');

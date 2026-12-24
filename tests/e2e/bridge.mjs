@@ -75,9 +75,12 @@ try {
     fire({ id: 'swipe_left' });
     setTimeout(() => fire({ id: 'hold_thumb_up', repeat: false }), 200);
     setTimeout(() => fire({ id: 'hold_rock', repeat: false }), 400); // not mapped: ignored
+    setTimeout(() => fire({ id: 'point_left', direction: 'left', repeat: false }), 600);
   });
-  await waitOutput('swipe_left       → Right');
-  await waitOutput('hold_thumb_up    → VolumeUp');
+  // Lines starting with ✋ are printed for each key press (not the map at startup).
+  await waitOutput('✋ swipe_left       → Right');
+  await waitOutput('✋ hold_thumb_up    → VolumeUp');
+  await waitOutput('✋ point_left       → Left');
   assert.ok(!output.includes('hold_rock'), 'unmapped gestures are ignored');
   results.push('ok   gestures become key presses on the computer');
 } catch (err) {
