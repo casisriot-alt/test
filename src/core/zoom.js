@@ -22,6 +22,7 @@ export class ZoomStroke {
   constructor(options) {
     this.options = options;
     this.last = null;
+    this.info = null; // last notable event, to explain to the user what happened
     this.reset();
   }
 
@@ -30,6 +31,16 @@ export class ZoomStroke {
     this.since = 0;
     this.anchor = null;
     this.stroke = null;
+  }
+
+  /** State for troubleshooting: what is held, for how long, what happened last. */
+  snapshot(t) {
+    return {
+      state: this.state,
+      heldMs: this.state ? Math.round(t - this.since) : 0,
+      stroke: this.stroke ? { direction: this.stroke.direction, ms: Math.round(t - this.stroke.start) } : null,
+      info: this.info,
+    };
   }
 
   /** True while a stroke is armed or in progress, or right after a zoom. */
@@ -47,12 +58,16 @@ export class ZoomStroke {
   update(t, state, openness = 0, pos = null) {
     const o = this.options;
     const out = [];
-    const cancel = () => {
-      if (this.stroke) out.push({ type: 'progress', direction: this.stroke.direction, progress: 0 });
+    const note = (info) => (this.info = { ...info, t });
+    const cancel = (reason, extra = {}) => {
+      if (this.stroke) {
+        out.push({ type: 'progress', direction: this.stroke.direction, progress: 0 });
+        if (reason) note({ type: 'cancel', reason, direction: this.stroke.direction, ...extra });
+      }
       this.stroke = null;
     };
     if (state === null) {
-      cancel();
+      cancel('lost');
       this.reset();
       return out;
     }
@@ -60,7 +75,8 @@ export class ZoomStroke {
       if (!this.anchor) this.anchor = pos;
       else if (Math.hypot(pos[0] - this.anchor[0], pos[1] - this.anchor[1]) > o.maxMove) {
         // The hand is travelling (a swipe, a drag): start over from here.
-        cancel();
+        if (this.stroke) cancel('moved');
+        else if (this.state === 'open' || this.state === 'closed') note({ type: 'moved', state: this.state });
         this.anchor = pos;
         this.since = t;
       }
@@ -70,19 +86,29 @@ export class ZoomStroke {
       if (previous === 'closed' || previous === 'open') {
         const direction = previous === 'closed' ? 'in' : 'out';
         const need = previous === 'closed' ? o.armClosedMs : o.armOpenMs;
+        const held = Math.round(t - this.since);
         const isReturn = this.last && this.last.direction !== direction && t < this.last.t + o.returnHoldMs;
-        if (t - this.since >= need && !isReturn) this.stroke = { direction, start: t };
-        else cancel();
+        if (isReturn) {
+          cancel();
+          note({ type: 'return', direction, waitMs: Math.round(this.last.t + o.returnHoldMs - t) });
+        } else if (held < need) {
+          cancel();
+          note({ type: 'short', direction, heldMs: held, needMs: need });
+        } else {
+          this.stroke = { direction, start: t };
+          note({ type: 'start', direction, heldMs: held });
+        }
       }
       if (this.stroke) {
         const target = this.stroke.direction === 'in' ? 'open' : 'closed';
         const origin = this.stroke.direction === 'in' ? 'closed' : 'open';
         if (state === target) {
           out.push({ type: 'zoom', direction: this.stroke.direction });
+          note({ type: 'zoom', direction: this.stroke.direction, ms: Math.round(t - this.stroke.start) });
           this.last = { direction: this.stroke.direction, t };
           this.stroke = null;
         } else if (state === origin) {
-          cancel();
+          cancel('back');
         }
       }
       this.state = state;
@@ -90,7 +116,7 @@ export class ZoomStroke {
       if (pos) this.anchor = pos;
     }
     if (this.stroke) {
-      if (t - this.stroke.start > o.strokeMs) cancel();
+      if (t - this.stroke.start > o.strokeMs) cancel('slow', { ms: Math.round(t - this.stroke.start), maxMs: o.strokeMs });
       else if (state === 'mid') {
         const progress = this.stroke.direction === 'in' ? openness : 1 - openness;
         out.push({ type: 'progress', direction: this.stroke.direction, progress: Math.min(Math.max(progress, 0), 1) });

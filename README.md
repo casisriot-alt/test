@@ -45,6 +45,7 @@ Pose statiche: 🖐️ mano aperta, ✊ pugno, ☝️ indice in su, 👈 👉 in
 | App | Cosa mostra |
 |---|---|
 | 🧪 **Prova** | Posa riconosciuta, estensione di ogni dito, registro dei gesti (anche lo zoom), guida |
+| 🎯 **Test** | Scegli un gesto e provalo: passi da fare, cosa vede l'app (con ✅/❌ per ogni condizione), perché un tentativo viene scartato ("troppo lento", "mano spostata", "dito troppo inclinato"…) e **Copia registro** con gli ultimi secondi |
 | 🖼️ **Galleria** | 👈 👉 o swipe per sfogliare, zoom con pollice e indice o con due mani (verso il punto dove si trova la mano), 👍 per "mi piace", 🖐️ per la presentazione automatica |
 | 🎵 **Musica** | Lettore (sintetizzatore Web Audio): 🖐️ play/pausa, 👈 👉 o swipe cambio brano, 👍/👎 volume |
 | 👆 **Cursore** | Mouse "in aria": indice = cursore, pizzico = clic (calcolatrice), pizzico e muovi = slider |
@@ -205,7 +206,7 @@ index.html, css/, sw.js, manifest.webmanifest   app (PWA, nessun passaggio di bu
 src/gesture-control.js                          API pubblica (GestureController)
 src/core/                                       fotocamera, MediaPipe, classificatore, motore
 src/ui/                                         cursore in aria, integrazioni, impostazioni
-src/apps/                                       le sei app dimostrative
+src/apps/                                       le app dimostrative e il Test dei gesti
 bridge/                                         ponte PC (HTTPS + WebSocket + tasti)
 examples/                                       integrazioni d'esempio
 vendor/mediapipe/, models/                      runtime e modello MediaPipe (Apache 2.0)
@@ -227,6 +228,15 @@ puntato a destra e a sinistra, lo zoom a due mani (con le due mani reali di una
 foto) e a una mano, il cursore in aria (clic sulla calcolatrice, trascinamento
 dello slider, scorrimento), gli esempi d'integrazione e il ponte PC. I landmark usati nei test unitari si
 rigenerano con `node tests/fixtures/generate-landmarks.mjs`.
+
+## Se un gesto non funziona
+
+Apri l'app **🎯 Test**, scegli il gesto dal menu e fallo qualche volta: per
+ogni condizione vedi il valore misurato e la soglia, e sotto il risultato il
+motivo per cui l'ultimo tentativo è stato scartato. **Copia registro** copia
+ciò che l'app ha visto negli ultimi ~6 secondi (mani, posa, distanza
+pollice–indice, dita, direzione dell'indice, stato dello zoom, gesti
+riconosciuti): incollandolo in una segnalazione si possono regolare le soglie.
 
 ## Se la mano non viene riconosciuta
 

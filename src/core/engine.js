@@ -164,7 +164,7 @@ export class GestureEngine extends EventTarget {
     if (!hand) {
       this.detectTwoHandZoom(t, hands, aspect);
       if (this.present && t - this.lastSeen > this.options.lostMs) this.handLost(t);
-      this.emit('frame', { timestamp: t, present: this.present, hand: null });
+      this.emit('frame', { timestamp: t, present: this.present, hand: null, handsCount: 0, zoom: this.zoomSnapshot(t) });
       return;
     }
 
@@ -239,10 +239,12 @@ export class GestureEngine extends EventTarget {
     this.detectHold(t, center);
     this.detectPointing(t);
 
+    const angle = (Math.atan2(Math.abs(features.indexDir[1]), Math.abs(features.indexDir[0])) * 180) / Math.PI;
     this.emit('frame', {
       timestamp: t,
       present: true,
       hand,
+      handsCount: hands.length,
       features,
       geometric,
       raw,
@@ -250,7 +252,14 @@ export class GestureEngine extends EventTarget {
       pinching: this.pinching,
       center,
       pointer: this.pointer,
+      // For troubleshooting (the Test app): index direction and zoom state.
+      point: { angle, length: features.indexLength, side: pointDirection(features, { mirror: this.options.mirror }) },
+      zoom: this.zoomSnapshot(t),
     });
+  }
+
+  zoomSnapshot(t) {
+    return { enabled: this.options.zoom.enabled, one: this.zoomOne.snapshot(t), two: this.zoomTwo.snapshot(t), gap: this.twoGap };
   }
 
   /** Keeps following the same hand when several are visible. */
@@ -388,6 +397,7 @@ export class GestureEngine extends EventTarget {
       // Touching hands are sometimes missed for a few frames.
       if (this.twoSeen !== null && t - this.twoSeen <= z.graceMs) return;
       this.twoSeen = null;
+      this.twoGap = null;
       this.handleZoom(t, this.zoomTwo.update(t, null), 2, null);
       return;
     }
@@ -398,6 +408,7 @@ export class GestureEngine extends EventTarget {
     let gap = Infinity;
     for (const a of pts[0]) for (const b of pts[1]) gap = Math.min(gap, Math.hypot(a[0] - b[0], a[1] - b[1]));
     gap /= size;
+    this.twoGap = gap;
     const prev = this.zoomTwo.state;
     const state =
       gap <= z.joined + (prev === 'closed' ? 0.2 : 0) ? 'closed' : gap >= z.apart - (prev === 'open' ? 0.2 : 0) ? 'open' : 'mid';

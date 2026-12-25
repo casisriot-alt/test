@@ -7,13 +7,14 @@ import { Integrations } from './ui/integrations.js';
 import { SkeletonOverlay } from './ui/overlay.js';
 import { engineOptionsFrom, loadSettings, saveSettings } from './ui/settings.js';
 import playground from './apps/playground.js';
+import tester from './apps/tester.js';
 import gallery from './apps/gallery.js';
 import music from './apps/music.js';
 import pointerApp from './apps/pointer.js';
 import paint from './apps/paint.js';
 import reader from './apps/reader.js';
 
-const APPS = [playground, gallery, music, pointerApp, paint, reader];
+const APPS = [playground, tester, gallery, music, pointerApp, paint, reader];
 const $ = (id) => document.getElementById(id);
 
 const params = new URLSearchParams(location.search);
@@ -77,6 +78,8 @@ const ctx = {
   settings,
   controller,
   /** Subscribe to engine events; the handler only runs while the app is active. */
+  /** Re-applies the per-app engine options (zoom, number of hands). */
+  refreshEngine: () => active && applyAppEngine(active),
   on(app, type, handler) {
     return controller.on(type, (detail) => {
       if (active === app) handler(detail);
